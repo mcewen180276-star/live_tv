@@ -1,7 +1,8 @@
-# V1 validation (19 December 2026)
-- Pure Java playlist test suite passed (quoted metadata, HLS manifest detection, relative links, duplicate grouping, URL checks, query filter, HLS quality detection).
-- All application Java source compiled with Java 17 language compatibility against Android API 35 android.jar and Media3 1.4.1 library class jars.
-- All Android resource/manifest XML parsed successfully.
-- Teleonline and TDTChannels playlist URLs returned M3U documents with 580 and 575 HTTP(S) lines respectively at the time of checking. The two counts may overlap and are not counts of verified working channels.
-- Radio Browser returned 3 matches for a limited BBC test. SepiaSearch returned a live listing for a test query.
-- Full Gradle APK assembly and on-device playback/UI/EPG are not tested in this workspace. The workflow will assemble the APK and run the parser tests on GitHub Actions.
+# V1.1 validation (19 December 2026)
+- Pure Java parser tests passed, including quoted M3U metadata, HLS manifest handling, duplicate grouping, quality extraction, plain URL lists, PLS, personal RTSP, unsafe-scheme/credential rejection, and HTML response rejection.
+- All application Java source compiled with Java 17 language compatibility against Android API 35 android.jar and Media3 1.4.1 class jars.
+- Android XML resources and manifest parsed successfully, including the new adaptive icon resources.
+- GitHub Actions YAML parsed; setup-android now uses v4 with only platform-tools, rather than the old v3 default obsolete tools package.
+- A broad Radio Browser test returned 100 listings; the initial SepiaSearch test returned a live listing. These are network response tests, not verified playable feeds.
+- Application ID remains com.mike.mylivetv; versionCode increased to 2 and versionName is 1.1. The included personal signing key matches V1 byte-for-byte (SHA-256 checked).
+- Full Gradle APK packaging and device UI/playback are not tested in this workspace. GitHub Actions will perform the full APK build. The search is limited to configured catalogues/indexes and ordinary provider web searches: it cannot find every internet stream.

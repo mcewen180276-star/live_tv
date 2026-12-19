@@ -15,18 +15,24 @@ final class Stream {
     static boolean web(String url) {
         try { URI u=URI.create(url); return ("https".equalsIgnoreCase(u.getScheme())||"http".equalsIgnoreCase(u.getScheme())) && u.getHost()!=null && u.getUserInfo()==null; } catch(Exception e){return false;}
     }
+    static boolean rtsp(String url) {
+        try { URI u=URI.create(url); return "rtsp".equalsIgnoreCase(u.getScheme()) && u.getHost()!=null && u.getUserInfo()==null; } catch(Exception e){return false;}
+    }
+    static boolean media(String url){return web(url)||rtsp(url);}
     static String path(String url) { try{return URI.create(url).getPath().toLowerCase(Locale.ROOT);}catch(Exception ex){return "";} }
     static String infer(String url,boolean pageByDefault) {
+        if(rtsp(url))return "RTSP";
         String p=path(url);
         if(p.endsWith(".m3u8")||p.endsWith(".m3u")) return "HLS";
         if(p.endsWith(".mpd")) return "DASH";
         if(p.endsWith(".html")||p.endsWith(".htm"))return "PAGE";
         if(p.endsWith(".mp4")||p.endsWith(".webm")||p.endsWith(".mp3")||p.endsWith(".aac")||p.endsWith(".ts")||p.endsWith(".ogg")||p.endsWith(".m4a"))return "AUTO";
+        if(p.endsWith(".flv")||p.endsWith(".mkv")||p.endsWith(".flac")||p.endsWith(".wav")||p.endsWith(".mpeg")||p.endsWith(".mpg"))return "AUTO";
         return pageByDefault?"PAGE":"AUTO";
     }
     boolean page(){return "PAGE".equals(type);}
     boolean matches(String q){
-        String all=(name+" "+group+" "+source+" "+country+" "+language).toLowerCase(Locale.ROOT);
+        String all=(name+" "+group+" "+source+" "+country+" "+language+" "+type).toLowerCase(Locale.ROOT);
         for(String part:q.toLowerCase(Locale.ROOT).trim().split("\\s+")) if(!all.contains(part))return false;
         return true;
     }

@@ -29,6 +29,9 @@ final class Store {
         add(s,"Pluto TV","https://pluto.tv/","Free TV","World");
         add(s,"Rakuten TV","https://www.rakuten.tv/","Films","World");
         add(s,"Plex Free TV","https://watch.plex.tv/live-tv","Free TV","World");
+        add(s,"GB News","https://www.youtube.com/@GBNewsOnline/live","News","UK");
+        add(s,"Euronews","https://www.euronews.com/live","News","Europe");
+        add(s,"ABC News Australia","https://iview.abc.net.au/show/abc-news-24","News","Australia");
         add(s,"France 24","https://www.france24.com/en/live","News","France");
         add(s,"DW English","https://www.dw.com/en/live-tv/channel-english","News","Germany");
         add(s,"Al Jazeera English","https://www.aljazeera.com/live","News","Qatar");

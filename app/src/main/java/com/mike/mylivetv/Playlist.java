@@ -20,6 +20,8 @@ final class Playlist {
     }
     static List<Stream> parse(String s,String source,String base,boolean radio) {
         LinkedHashMap<String,Stream> out=new LinkedHashMap<>();
+        if(s.replace("\uFEFF","").trim().toLowerCase(Locale.ROOT).startsWith("[playlist]"))return parsePls(s,source,base,radio);
+        boolean relativeAllowed=s.contains("#EXTM3U")||s.contains("#EXTINF:");
         if(hls(s)){if(Stream.web(base))out.put(base,new Stream("Live stream",base,radio?"Radio":"TV",source,"","","","HLS"));return new ArrayList<>(out.values());}
         String pending=null;Map<String,String> a=Collections.emptyMap();
         for(String raw:s.replace("\uFEFF","").split("\\r?\\n")){
@@ -28,8 +30,8 @@ final class Playlist {
                 int comma=outsideComma(line); a=attributes(comma<0?line:line.substring(0,comma));
                 pending=comma<0?a.get("tvg-name"):line.substring(comma+1).trim();
             }else if(!line.startsWith("#")){
-                String url=resolve(base,line);
-                if(Stream.web(url)){
+                String url=Stream.media(line)?line:relativeAllowed?resolve(base,line):"";
+                if(Stream.web(url)||(source.startsWith("My ")&&Stream.rtsp(url))){
                     String name=Stream.clean(pending,Stream.clean(a.get("tvg-name"),URI.create(url).getHost()));
                     String group=radio?"Radio":Stream.clean(a.get("group-title"),"TV");
                     String type=Stream.infer(url,false);
@@ -41,6 +43,24 @@ final class Playlist {
                 }
                 pending=null;a=Collections.emptyMap();
             }
+        }
+        return new ArrayList<>(out.values());
+    }
+    static List<Stream> parsePls(String text,String source,String base,boolean radio){
+        Map<Integer,String> files=new TreeMap<>(), titles=new HashMap<>();
+        Pattern entry=Pattern.compile("(?i)^(file|title)([0-9]+)=(.*)$");
+        for(String raw:text.split("\\r?\\n")){
+            Matcher m=entry.matcher(raw.trim());if(!m.matches())continue;
+            int n;try{n=Integer.parseInt(m.group(2));}catch(Exception e){continue;}
+            if(n<1||n>25000)continue;
+            (m.group(1).equalsIgnoreCase("file")?files:titles).put(n,m.group(3).trim());
+        }
+        LinkedHashMap<String,Stream> out=new LinkedHashMap<>();
+        for(Map.Entry<Integer,String> e:files.entrySet()){
+            String u=resolve(base,e.getValue());
+            if(!Stream.web(u)&&!(source.startsWith("My ")&&Stream.rtsp(u)))continue;
+            String title=Stream.clean(titles.get(e.getKey()),URI.create(u).getHost());
+            out.putIfAbsent(u,new Stream(title,u,radio?"Radio":"TV",source,"","","",Stream.infer(u,false)));
         }
         return new ArrayList<>(out.values());
     }

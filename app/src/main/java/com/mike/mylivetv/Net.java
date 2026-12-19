@@ -19,7 +19,7 @@ final class Net {
         for(int i=0;i<5;i++){
             HttpURLConnection c=(HttpURLConnection)url.openConnection();
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(9000);c.setReadTimeout(12000);
-            c.setRequestProperty("User-Agent","MyLiveTV/1.0 (Android; personal live media player)");
+            c.setRequestProperty("User-Agent","MyLiveTV/1.1 (Android; personal live media player)");
             int status=c.getResponseCode();
             if(status==301||status==302||status==303||status==307||status==308){
                 String loc=c.getHeaderField("Location");c.disconnect();if(loc==null)throw new IOException("Redirect has no destination");
@@ -39,7 +39,8 @@ final class Net {
         HttpURLConnection c=open(url);try(InputStream in=c.getInputStream()){return new String(bytes(in,limit,false),StandardCharsets.UTF_8);}finally{c.disconnect();}
     }
     static String probe(Stream s){
-        if(s.page())return "Official/creator page • open to check";
+        if(s.page())return "Web page • open to check";
+        if(Stream.rtsp(s.url))return "RTSP • test playback directly";
         HttpURLConnection c=null;
         try{
             c=open(s.url);String ct=String.valueOf(c.getContentType()).toLowerCase(Locale.ROOT);
@@ -60,23 +61,42 @@ final class Net {
     }
     static List<Stream> streams(String data)throws JSONException{
         JSONArray a=new JSONArray(data);List<Stream> list=new ArrayList<>();
-        for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);String u=o.optString("u");if(Stream.web(u))list.add(new Stream(o.optString("n"),u,o.optString("g"),o.optString("s"),o.optString("i"),o.optString("c"),o.optString("l"),o.optString("t")));}return list;
+        for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);String u=o.optString("u");if(Stream.media(u))list.add(new Stream(o.optString("n"),u,o.optString("g"),o.optString("s"),o.optString("i"),o.optString("c"),o.optString("l"),o.optString("t")));}return list;
     }
-    static List<Stream> radio(String q)throws Exception{
-        String address="https://de1.api.radio-browser.info/json/stations/search?hidebroken=true&limit=70&order=clickcount&reverse=true&name="+encode(q);
-        JSONArray a=new JSONArray(read(address,2*1024*1024));List<Stream> out=new ArrayList<>();
-        for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);String url=o.optString("url_resolved",o.optString("url"));if(Stream.web(url))out.add(new Stream(o.optString("name"),url,"Radio","Radio Browser",o.optString("stationuuid"),o.optString("country"),o.optString("language"),o.optInt("hls")==1?"HLS":Stream.infer(url,false)));}return out;
+    static List<Stream> radio(String q,boolean broad)throws Exception{
+        List<Stream> out=new ArrayList<>();int pages=broad?2:1,limit=broad?100:70;
+        for(int p=0;p<pages;p++){
+            String address="https://de1.api.radio-browser.info/json/stations/search?hidebroken="+(!broad)+"&limit="+limit+"&offset="+(p*limit)+"&order=clickcount&reverse=true&name="+encode(q);
+            JSONArray a;
+            try{a=new JSONArray(read(address,2*1024*1024));}catch(Exception e){if(p==0)throw e;break;}
+            for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);
+                String url=Stream.clean(o.optString("url_resolved"),o.optString("url"));
+                String label=o.optInt("lastcheckok",1)==0?"Radio Browser • reported offline":"Radio Browser";
+                if(Stream.web(url))out.add(new Stream(o.optString("name"),url,"Radio",label,o.optString("stationuuid"),o.optString("country"),o.optString("language"),o.optInt("hls")==1?"HLS":Stream.infer(url,false)));
+            }
+            if(a.length()<limit)break;
+        }
+        return new ArrayList<>(new LinkedHashSet<>(out));
     }
-    static List<Stream> liveSearch(String q)throws Exception{
-        // Public creator pages only; no media extraction. Verify the isLive flag client-side.
-        String url="https://sepiasearch.org/api/v1/search/videos?count=50&nsfw=false&isLive=true&search="+encode(q);
-        JSONArray a=new JSONObject(read(url,3*1024*1024)).optJSONArray("data");List<Stream> out=new ArrayList<>();if(a==null)return out;
-        for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);
-            if(!o.optBoolean("isLive",false)||o.optBoolean("nsfw",false))continue;
-            // Only openly licensed creator listings are included; a live flag does not guarantee an active stream.
-            JSONObject lic=o.optJSONObject("licence");if(lic==null||lic.optInt("id",0)<1||lic.optInt("id",0)>7)continue;
-            String page=o.optString("url");if(Stream.web(page))out.add(new Stream(o.optString("name"),page,"Live events","PeerTube • creator listing",o.optString("uuid"),"","","PAGE"));
-        }return out;
+    static List<Stream> liveSearch(String q,boolean broad)throws Exception{
+        // Public creator pages only. No extraction of protected players or access tokens.
+        List<Stream> out=new ArrayList<>();int pages=broad?3:1,limit=50;
+        for(int p=0;p<pages;p++){
+            String url="https://sepiasearch.org/api/v1/search/videos?start="+(p*limit)+"&count="+limit+"&nsfw=false&isLive=true&search="+encode(q);
+            JSONArray a;try{a=new JSONObject(read(url,3*1024*1024)).optJSONArray("data");}catch(Exception e){if(p==0)throw e;break;}
+            if(a==null)break;
+            for(int i=0;i<a.length();i++){JSONObject o=a.getJSONObject(i);
+                if(!o.optBoolean("isLive",false)||o.optBoolean("nsfw",false))continue;
+                JSONObject priv=o.optJSONObject("privacy");if(priv!=null&&priv.optInt("id",1)!=1)continue;
+                JSONObject lic=o.optJSONObject("licence");boolean open=lic!=null&&lic.optInt("id",0)>=1&&lic.optInt("id",0)<=7;
+                // Public creators may reserve rights while allowing viewing through their own page.
+                if(!broad&&!open)continue;
+                String page=o.optString("url");JSONObject lang=o.optJSONObject("language");
+                if(Stream.web(page))out.add(new Stream(o.optString("name"),page,"Live events",open?"PeerTube • open licence":"PeerTube • rights unverified",o.optString("uuid"),"",lang==null?"":lang.optString("label"),"PAGE"));
+            }
+            if(a.length()<limit)break;
+        }
+        return new ArrayList<>(new LinkedHashSet<>(out));
     }
     static Map<String,String> guide(String url)throws Exception{
         HttpURLConnection c=open(url);
